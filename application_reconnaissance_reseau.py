@@ -1,3 +1,4 @@
+
 import cv2
 import numpy as np
 import pytesseract
@@ -5,8 +6,9 @@ import sys
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, ttk, simpledialog
 from PIL import Image, ImageTk
+
 
 # ============================================================
 # CONFIGURATION DE TESSERACT
@@ -42,10 +44,13 @@ def reconnaitre_chiffre_auto(zone):
     candidats = []
 
     for contour in contours:
+
         masque = np.zeros_like(binary)
+
         cv2.drawContours(
             masque, [contour], -1, 255, cv2.FILLED
         )
+
         candidats.append(masque)
 
     masque_total = np.zeros_like(binary)
@@ -112,6 +117,7 @@ def reconnaitre_topologie(chemin):
     blur = cv2.medianBlur(gray, 5)
 
     # 1. Détection des cercles
+
     circles = cv2.HoughCircles(
         blur, cv2.HOUGH_GRADIENT,
         dp=1.2, minDist=30,
@@ -128,6 +134,7 @@ def reconnaitre_topologie(chemin):
         return None
 
     # 2. Reconnaissance des numéros
+
     numeros = []
     zones = []
 
@@ -142,6 +149,7 @@ def reconnaitre_topologie(chemin):
         numeros.append(reconnaitre_chiffre_auto(zone))
 
     # 3. Correction OCR si un chiffre manque
+
     chiffres_valides = [n for n in numeros if n is not None]
 
     if sorted(chiffres_valides) != [1, 2, 3, 4]:
@@ -196,12 +204,14 @@ def reconnaitre_topologie(chemin):
             return None
 
     # 4. Associer les positions aux numéros
+
     sommets = {}
 
     for (x, y, r), numero in zip(circles, numeros):
         sommets[numero] = np.array([x, y], dtype=float)
 
     # 5. Détection des lignes
+
     edges = cv2.Canny(gray, 50, 150)
 
     mask = np.ones(gray.shape, dtype=np.uint8) * 255
@@ -224,6 +234,7 @@ def reconnaitre_topologie(chemin):
         return [0, 0, 0, 0, 0, 0]
 
     # 6. Regroupement des segments
+
     groupes = []
 
     for ligne in lines:
@@ -255,13 +266,9 @@ def reconnaitre_topologie(chemin):
 
         for groupe in groupes:
 
-            diff_angle = abs(
-                angle - groupe["angle"]
-            )
+            diff_angle = abs(angle - groupe["angle"])
 
-            diff_angle = min(
-                diff_angle, 180-diff_angle
-            )
+            diff_angle = min(diff_angle, 180-diff_angle)
 
             if (
                 diff_angle <= 5
@@ -284,6 +291,7 @@ def reconnaitre_topologie(chemin):
             })
 
     # 7. Fusion PCA
+
     lignes_fusionnees = []
 
     for groupe in groupes:
@@ -315,6 +323,7 @@ def reconnaitre_topologie(chemin):
         lignes_fusionnees.append((debut, fin))
 
     # 8. Association des lignes aux paires de sommets
+
     connexions = set()
 
     paires = [
@@ -352,6 +361,7 @@ def reconnaitre_topologie(chemin):
             connexions.add(meilleure_paire)
 
     # 9. Construire le vecteur final
+
     resultat = []
 
     for paire in paires:
@@ -363,7 +373,7 @@ def reconnaitre_topologie(chemin):
 
 
 # ============================================================
-# INTERFACE GRAPHIQUE WINDOWS
+# INTERFACE GRAPHIQUE
 # ============================================================
 
 Paires = [
@@ -391,12 +401,14 @@ class ApplicationReconnaissance:
         self.impedances = {}
         self.champs_impedances = {}
 
-        # Paramètres électriques des bus
         self.parametres_bus = {}
         self.champs_parametres_bus = {}
 
-        # Matrice Ybus
         self.Ybus = None
+
+        self.tensions_finales = None
+        self.resultats_gauss_seidel = {}
+        self.historique_gauss_seidel = []
 
         titre = tk.Label(
             root,
@@ -742,7 +754,6 @@ class ApplicationReconnaissance:
 
         fenetre.destroy()
 
-        # Ouvrir la saisie des paramètres électriques
         self.ouvrir_saisie_parametres_bus()
 
     # ========================================================
@@ -779,7 +790,6 @@ class ApplicationReconnaissance:
             fg="blue"
         ).pack(pady=5)
 
-        # Zone défilante
         zone_exterieure = tk.Frame(fenetre)
         zone_exterieure.pack(
             fill=tk.BOTH,
@@ -862,7 +872,6 @@ class ApplicationReconnaissance:
 
                 champ_angle.grid(row=0, column=3, padx=10)
 
-                # Valeurs initiales usuelles du bus Slack
                 champ_V.insert(0, "1.0")
                 champ_angle.insert(0, "0")
 
@@ -975,7 +984,6 @@ class ApplicationReconnaissance:
                     return
 
                 try:
-
                     valeur = float(texte)
 
                 except ValueError:
@@ -1000,7 +1008,6 @@ class ApplicationReconnaissance:
 
                 parametres[nom] = valeur
 
-            # Vérification de la tension
             if "V" in parametres and parametres["V"] <= 0:
 
                 messagebox.showerror(
@@ -1013,12 +1020,10 @@ class ApplicationReconnaissance:
 
             nouveaux_parametres[numero] = parametres
 
-        # Enregistrer tous les paramètres
         self.parametres_bus = nouveaux_parametres
 
         fenetre.destroy()
 
-        # Passer à la saisie des impédances
         self.ouvrir_saisie_impedances()
 
     # ========================================================
@@ -1123,9 +1128,7 @@ class ApplicationReconnaissance:
                 justify="center"
             )
 
-            champ_R.grid(
-                row=ligne, column=1, padx=5, pady=8
-            )
+            champ_R.grid(row=ligne, column=1, padx=5, pady=8)
 
             champ_X = tk.Entry(
                 cadre_lignes,
@@ -1133,9 +1136,7 @@ class ApplicationReconnaissance:
                 justify="center"
             )
 
-            champ_X.grid(
-                row=ligne, column=2, padx=5, pady=8
-            )
+            champ_X.grid(row=ligne, column=2, padx=5, pady=8)
 
             self.champs_impedances[paire] = (
                 champ_R,
@@ -1323,14 +1324,515 @@ class ApplicationReconnaissance:
             justify=tk.CENTER
         ).pack(pady=5)
 
+        cadre_boutons = tk.Frame(fenetre)
+        cadre_boutons.pack(pady=12)
+
+        tk.Button(
+            cadre_boutons,
+            text="Lancer Gauss-Seidel",
+            command=self.executer_gauss_seidel,
+            font=("Arial", 11, "bold"),
+            bg="#d9ead3",
+            padx=20,
+            pady=8
+        ).pack(side=tk.LEFT, padx=10)
+
+        tk.Button(
+            cadre_boutons,
+            text="Fermer",
+            command=fenetre.destroy,
+            font=("Arial", 10, "bold"),
+            padx=25,
+            pady=8
+        ).pack(side=tk.LEFT, padx=10)
+
+    # ========================================================
+    # EXECUTION DE GAUSS-SEIDEL AVEC HISTORIQUE
+    # ========================================================
+
+    def executer_gauss_seidel(self):
+
+        try:
+
+            if self.Ybus is None:
+                raise ValueError("La matrice Ybus n'est pas disponible.")
+
+            Y = self.Ybus
+
+            if Y.shape != (4, 4):
+                raise ValueError("Ybus doit être une matrice 4x4.")
+
+            if not np.all(np.isfinite(Y)):
+                raise ValueError("Ybus contient des valeurs invalides.")
+
+            # ---------------------------------------------
+            # SAISIE DE EPSILON
+            # ---------------------------------------------
+
+            epsilon_texte = simpledialog.askstring(
+                "Précision de Gauss-Seidel",
+                "Saisissez epsilon :\n\n"
+                "Exemples :\n"
+                "0.0001 = 10^-4\n"
+                "0.000001 = 10^-6\n"
+                "0.00000001 = 10^-8",
+                initialvalue="0.000001",
+                parent=self.root
+            )
+
+            if epsilon_texte is None:
+                return
+
+            try:
+                epsilon = float(epsilon_texte.replace(",", "."))
+            except ValueError:
+                raise ValueError("Epsilon doit être un nombre valide.")
+
+            if not np.isfinite(epsilon) or epsilon <= 0:
+                raise ValueError("Epsilon doit être strictement positif.")
+
+            nombre_max_iterations = 1000
+
+            # ---------------------------------------------
+            # IDENTIFICATION DU BUS SLACK
+            # ---------------------------------------------
+
+            bus_slack = None
+
+            for numero in range(1, 5):
+
+                if self.parametres_bus[numero]["type"] == "Slack":
+                    bus_slack = numero
+                    break
+
+            if bus_slack is None:
+                raise ValueError("Aucun bus Slack n'est défini.")
+
+            # ---------------------------------------------
+            # INITIALISATION DES TENSIONS
+            # ---------------------------------------------
+
+            V = np.zeros(4, dtype=complex)
+
+            for numero in range(1, 5):
+
+                i = numero - 1
+                param = self.parametres_bus[numero]
+                type_bus = param["type"]
+
+                if type_bus == "Slack":
+
+                    module = param["V"]
+                    angle = np.radians(param["angle"])
+
+                    V[i] = module * np.exp(1j * angle)
+
+                elif type_bus == "PQ":
+
+                    V[i] = 1.0 + 0j
+
+                elif type_bus == "PV":
+
+                    V[i] = param["V"] + 0j
+
+                else:
+                    raise ValueError(
+                        f"Type de bus inconnu pour le bus {numero}."
+                    )
+
+                if abs(Y[i, i]) < 1e-12:
+                    raise ValueError(
+                        f"Terme diagonal nul pour le bus {numero}."
+                    )
+
+            # ---------------------------------------------
+            # HISTORIQUE
+            # ---------------------------------------------
+
+            historique = []
+
+            convergence = False
+            erreur = float("inf")
+            iteration_finale = 0
+
+            # =============================================
+            # BOUCLE PRINCIPALE
+            # =============================================
+
+            for iteration in range(1, nombre_max_iterations + 1):
+
+                V_ancien = V.copy()
+
+                # Parcours des quatre bus
+                for numero in range(1, 5):
+
+                    i = numero - 1
+
+                    param = self.parametres_bus[numero]
+                    type_bus = param["type"]
+
+                    # -------------------------------------
+                    # BUS SLACK
+                    # -------------------------------------
+
+                    if type_bus == "Slack":
+                        continue
+
+                    # -------------------------------------
+                    # BUS PQ
+                    # -------------------------------------
+
+                    if type_bus == "PQ":
+
+                        P = param["P"]
+                        Q = param["Q"]
+
+                        somme = 0j
+
+                        for j in range(4):
+
+                            if j != i:
+                                somme += Y[i, j] * V[j]
+
+                        V[i] = (
+                            (P - 1j * Q) / np.conj(V_ancien[i])
+                            - somme
+                        ) / Y[i, i]
+
+                    # -------------------------------------
+                    # BUS PV
+                    # -------------------------------------
+
+                    elif type_bus == "PV":
+
+                        P = param["P"]
+
+                        # Calcul de Q avec les tensions disponibles
+                        courant = np.dot(Y[i, :], V)
+
+                        Q = -np.imag(
+                            np.conj(V_ancien[i]) * courant
+                        )
+
+                        # Calcul de la tension temporaire
+                        somme = 0j
+
+                        for j in range(4):
+
+                            if j != i:
+                                somme += Y[i, j] * V[j]
+
+                        V_temp = (
+                            (P - 1j * Q) / np.conj(V_ancien[i])
+                            - somme
+                        ) / Y[i, i]
+
+                        module_temp = abs(V_temp)
+
+                        if module_temp < 1e-12:
+                            raise ValueError(
+                                f"Tension temporaire nulle au bus {numero}."
+                            )
+
+                        module_impose = param["V"]
+
+                        V[i] = (
+                            module_impose * V_temp / module_temp
+                        )
+
+                # -----------------------------------------
+                # ERREUR DE CONVERGENCE
+                # -----------------------------------------
+
+                erreur = float(np.max(np.abs(V - V_ancien)))
+
+                if not np.all(np.isfinite(V)):
+                    raise ValueError(
+                        "Une tension invalide a été obtenue."
+                    )
+
+                iteration_finale = iteration
+
+                # -----------------------------------------
+                # CALCUL DE P ET Q DE TOUS LES BUS
+                # A LA FIN DE L'ITERATION
+                # -----------------------------------------
+
+                resultats_iteration = {}
+
+                for numero in range(1, 5):
+
+                    i = numero - 1
+
+                    courant = np.dot(Y[i, :], V)
+
+                    puissance = V[i] * np.conj(courant)
+
+                    P_calcule = float(puissance.real)
+                    Q_calcule = float(puissance.imag)
+
+                    resultats_iteration[numero] = {
+                        "type": self.parametres_bus[numero]["type"],
+                        "V": float(abs(V[i])),
+                        "angle": float(np.degrees(np.angle(V[i]))),
+                        "P": P_calcule,
+                        "Q": Q_calcule
+                    }
+
+                # Sauvegarde de l'itération
+                historique.append({
+                    "iteration": iteration,
+                    "erreur": erreur,
+                    "resultats": resultats_iteration
+                })
+
+                # -----------------------------------------
+                # TEST DE CONVERGENCE
+                # -----------------------------------------
+
+                if erreur < epsilon:
+
+                    convergence = True
+                    break
+
+            # ---------------------------------------------
+            # SAUVEGARDE DES RESULTATS
+            # ---------------------------------------------
+
+            self.tensions_finales = V.copy()
+
+            self.resultats_gauss_seidel = historique[-1]["resultats"]
+
+            self.historique_gauss_seidel = historique
+
+            # ---------------------------------------------
+            # AFFICHAGE DU BILAN
+            # ---------------------------------------------
+
+            self.ouvrir_fenetre_resultats_gauss_seidel(
+                historique,
+                convergence,
+                iteration_finale,
+                erreur,
+                epsilon,
+                nombre_max_iterations
+            )
+
+        except Exception as erreur:
+
+            messagebox.showerror(
+                "Erreur Gauss-Seidel",
+                str(erreur),
+                parent=self.root
+            )
+
+    # ========================================================
+    # AFFICHAGE DU BILAN COMPLET DES ITERATIONS
+    # ========================================================
+
+    def ouvrir_fenetre_resultats_gauss_seidel(
+        self,
+        historique,
+        convergence,
+        iterations,
+        erreur,
+        epsilon,
+        nombre_max_iterations
+    ):
+
+        fenetre = tk.Toplevel(self.root)
+
+        fenetre.title("Bilan détaillé - Gauss-Seidel")
+        fenetre.geometry("1250x700")
+        fenetre.minsize(950, 550)
+
+        fenetre.transient(self.root)
+
+        tk.Label(
+            fenetre,
+            text="Bilan détaillé de la méthode de Gauss-Seidel",
+            font=("Arial", 16, "bold")
+        ).pack(pady=12)
+
+        # ---------------------------------------------
+        # BILAN DE CONVERGENCE
+        # ---------------------------------------------
+
+        cadre_bilan = tk.LabelFrame(
+            fenetre,
+            text="Bilan de convergence",
+            font=("Arial", 11, "bold"),
+            padx=15,
+            pady=10
+        )
+
+        cadre_bilan.pack(fill=tk.X, padx=15, pady=8)
+
+        if convergence:
+
+            texte = "CONVERGENCE ATTEINTE"
+            couleur = "green"
+
+        else:
+
+            texte = "CONVERGENCE NON ATTEINTE"
+            couleur = "red"
+
+        tk.Label(
+            cadre_bilan,
+            text=texte,
+            font=("Arial", 12, "bold"),
+            fg=couleur
+        ).grid(row=0, column=0, columnspan=4, pady=5)
+
+        tk.Label(
+            cadre_bilan,
+            text=f"Nombre total d'itérations : {iterations}",
+            font=("Arial", 10, "bold")
+        ).grid(row=1, column=0, padx=15, pady=5)
+
+        tk.Label(
+            cadre_bilan,
+            text=f"Epsilon demandé : {epsilon:.2e}",
+            font=("Arial", 10)
+        ).grid(row=1, column=1, padx=15, pady=5)
+
+        tk.Label(
+            cadre_bilan,
+            text=f"Erreur finale : {erreur:.8e}",
+            font=("Arial", 10)
+        ).grid(row=1, column=2, padx=15, pady=5)
+
+        tk.Label(
+            cadre_bilan,
+            text=f"Maximum : {nombre_max_iterations}",
+            font=("Arial", 10)
+        ).grid(row=1, column=3, padx=15, pady=5)
+
+        # ---------------------------------------------
+        # TABLEAU DES ITERATIONS
+        # ---------------------------------------------
+
+        cadre_tableau = tk.LabelFrame(
+            fenetre,
+            text="Évolution des grandeurs à chaque itération",
+            font=("Arial", 11, "bold"),
+            padx=10,
+            pady=10
+        )
+
+        cadre_tableau.pack(
+            fill=tk.BOTH,
+            expand=True,
+            padx=15,
+            pady=8
+        )
+
+        colonnes = (
+            "iteration",
+            "bus",
+            "type",
+            "V",
+            "angle",
+            "P",
+            "Q",
+            "erreur"
+        )
+
+        tableau = ttk.Treeview(
+            cadre_tableau,
+            columns=colonnes,
+            show="headings",
+            height=15
+        )
+
+        tableau.heading("iteration", text="Itération")
+        tableau.heading("bus", text="Bus")
+        tableau.heading("type", text="Type")
+        tableau.heading("V", text="V (p.u.)")
+        tableau.heading("angle", text="Angle (°)")
+        tableau.heading("P", text="P (p.u.)")
+        tableau.heading("Q", text="Q (p.u.)")
+        tableau.heading("erreur", text="Erreur max")
+
+        tableau.column("iteration", width=90, anchor="center")
+        tableau.column("bus", width=60, anchor="center")
+        tableau.column("type", width=90, anchor="center")
+        tableau.column("V", width=130, anchor="center")
+        tableau.column("angle", width=130, anchor="center")
+        tableau.column("P", width=130, anchor="center")
+        tableau.column("Q", width=130, anchor="center")
+        tableau.column("erreur", width=150, anchor="center")
+
+        scrollbar_verticale = ttk.Scrollbar(
+            cadre_tableau,
+            orient="vertical",
+            command=tableau.yview
+        )
+
+        scrollbar_horizontale = ttk.Scrollbar(
+            cadre_tableau,
+            orient="horizontal",
+            command=tableau.xview
+        )
+
+        tableau.configure(
+            yscrollcommand=scrollbar_verticale.set,
+            xscrollcommand=scrollbar_horizontale.set
+        )
+
+        tableau.grid(row=0, column=0, sticky="nsew")
+        scrollbar_verticale.grid(row=0, column=1, sticky="ns")
+        scrollbar_horizontale.grid(row=1, column=0, sticky="ew")
+
+        cadre_tableau.rowconfigure(0, weight=1)
+        cadre_tableau.columnconfigure(0, weight=1)
+
+        # ---------------------------------------------
+        # REMPLISSAGE DU TABLEAU
+        # ---------------------------------------------
+
+        for bilan in historique:
+
+            numero_iteration = bilan["iteration"]
+            erreur_iteration = bilan["erreur"]
+
+            for numero in range(1, 5):
+
+                resultat = bilan["resultats"][numero]
+
+                tableau.insert(
+                    "",
+                    tk.END,
+                    values=(
+                        numero_iteration,
+                        numero,
+                        resultat["type"],
+                        f'{resultat["V"]:.8f}',
+                        f'{resultat["angle"]:.6f}',
+                        f'{resultat["P"]:.8f}',
+                        f'{resultat["Q"]:.8f}',
+                        f'{erreur_iteration:.3e}'
+                    )
+                )
+
+        elements = tableau.get_children()
+
+        if elements:
+            tableau.see(elements[-1])
+
+        # ---------------------------------------------
+        # BOUTON FERMER
+        # ---------------------------------------------
+
         tk.Button(
             fenetre,
             text="Fermer",
             command=fenetre.destroy,
             font=("Arial", 10, "bold"),
-            padx=25,
-            pady=6
-        ).pack(pady=12)
+            padx=30,
+            pady=7
+        ).pack(pady=10)
 
     # ========================================================
     # VALIDATION DES IMPEDANCES
@@ -1410,6 +1912,7 @@ class ApplicationReconnaissance:
         self.impedances = nouvelles_impedances
 
         # Calculer Ybus
+
         try:
 
             self.calculer_Ybus()
