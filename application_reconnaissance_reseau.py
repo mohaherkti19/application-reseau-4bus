@@ -5,13 +5,27 @@ import pytesseract
 import sys
 from pathlib import Path
 
-# Si l'application est compilée, utiliser la copie de Tesseract incluse.
-DOSSIER_APPLICATION = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from PIL import Image, ImageTk
+
+# ============================================================
+# CONFIGURATION DE TESSERACT
+# ============================================================
+
+DOSSIER_APPLICATION = Path(
+    getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)
+)
+
 TESSERACT_INCLUS = DOSSIER_APPLICATION / "tesseract" / "tesseract.exe"
 
 if TESSERACT_INCLUS.exists():
     pytesseract.pytesseract.tesseract_cmd = str(TESSERACT_INCLUS)
 
+
+# ============================================================
+# RECONNAISSANCE OCR
+# ============================================================
 
 def reconnaitre_chiffre_auto(zone):
 
@@ -83,6 +97,10 @@ def reconnaitre_chiffre_auto(zone):
 
     return int(valeurs[meilleur])
 
+
+# ============================================================
+# RECONNAISSANCE DE LA TOPOLOGIE
+# ============================================================
 
 def reconnaitre_topologie(chemin):
 
@@ -349,10 +367,6 @@ def reconnaitre_topologie(chemin):
 # INTERFACE GRAPHIQUE WINDOWS
 # ============================================================
 
-import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
-from PIL import Image, ImageTk
-
 Paires = [
     (1, 2), (1, 3), (1, 4),
     (2, 3), (2, 4), (3, 4)
@@ -372,7 +386,10 @@ class ApplicationReconnaissance:
         self.photo = None
 
         self.types_bus = {}
+        self.configuration_bus = {}
         self.resultat_topologie = None
+        self.impedances = {}
+        self.champs_impedances = {}
 
         titre = tk.Label(
             root,
@@ -606,10 +623,9 @@ class ApplicationReconnaissance:
                 )
             )
 
-            # Mémoriser la topologie détectée
             self.resultat_topologie = list(map(int, resultat))
 
-            # Ouvrir automatiquement la configuration des bus
+            # Ouvrir la configuration des bus
             self.ouvrir_configuration_bus()
 
         except pytesseract.TesseractNotFoundError:
@@ -642,26 +658,21 @@ class ApplicationReconnaissance:
         fenetre.transient(self.root)
         fenetre.grab_set()
 
-        titre = tk.Label(
+        tk.Label(
             fenetre,
             text="Configuration des types de bus",
             font=("Arial", 14, "bold")
-        )
+        ).pack(pady=15)
 
-        titre.pack(pady=15)
-
-        description = tk.Label(
+        tk.Label(
             fenetre,
             text="Choisissez le type de chaque bus :",
             font=("Arial", 10)
-        )
-
-        description.pack(pady=5)
+        ).pack(pady=5)
 
         self.types_bus = {}
 
         types = ["Slack", "PQ", "PV"]
-
         types_initiaux = ["Slack", "PQ", "PQ", "PV"]
 
         for numero in range(1, 5):
@@ -685,24 +696,21 @@ class ApplicationReconnaissance:
             )
 
             choix.pack(side=tk.LEFT)
-
             choix.set(types_initiaux[numero - 1])
 
             self.types_bus[numero] = choix
 
-        bouton = tk.Button(
+        tk.Button(
             fenetre,
             text="Valider",
             command=lambda: self.valider_configuration_bus(fenetre),
             font=("Arial", 11, "bold"),
             padx=20,
             pady=7
-        )
-
-        bouton.pack(pady=20)
+        ).pack(pady=20)
 
     # ========================================================
-    # VALIDATION DE LA CONFIGURATION
+    # VALIDATION DES TYPES DE BUS
     # ========================================================
 
     def valider_configuration_bus(self, fenetre):
@@ -710,7 +718,6 @@ class ApplicationReconnaissance:
         configuration = {}
 
         for numero in range(1, 5):
-
             configuration[numero] = self.types_bus[numero].get()
 
         nombre_slack = list(configuration.values()).count("Slack")
@@ -727,19 +734,249 @@ class ApplicationReconnaissance:
 
         self.configuration_bus = configuration
 
-        message = "Configuration des bus validée :\n\n"
+        fenetre.destroy()
 
-        for numero, type_bus in configuration.items():
+        # Ouvrir automatiquement la saisie des impédances
+        self.ouvrir_saisie_impedances()
 
-            message += f"Bus {numero} : {type_bus}\n"
+    # ========================================================
+    # SAISIE DES IMPEDANCES R ET X
+    # ========================================================
 
-        messagebox.showinfo(
-            "Configuration validée",
-            message,
-            parent=fenetre
+    def ouvrir_saisie_impedances(self):
+
+        fenetre = tk.Toplevel(self.root)
+
+        fenetre.title("Saisie des impédances")
+        fenetre.geometry("570x450")
+        fenetre.minsize(500, 300)
+
+        fenetre.transient(self.root)
+        fenetre.grab_set()
+
+        tk.Label(
+            fenetre,
+            text="Impédances des lignes électriques",
+            font=("Arial", 15, "bold")
+        ).pack(pady=15)
+
+        tk.Label(
+            fenetre,
+            text="Saisissez R et X en valeurs p.u. pour chaque connexion détectée.",
+            font=("Arial", 10)
+        ).pack(pady=5)
+
+        # Zone permettant de faire défiler les lignes
+        zone_exterieure = tk.Frame(fenetre)
+        zone_exterieure.pack(fill=tk.BOTH, expand=True, padx=15, pady=10)
+
+        canvas = tk.Canvas(zone_exterieure)
+        scrollbar = ttk.Scrollbar(
+            zone_exterieure,
+            orient="vertical",
+            command=canvas.yview
         )
 
+        cadre_lignes = tk.Frame(canvas)
+
+        cadre_lignes.bind(
+            "<Configure>",
+            lambda event: canvas.configure(
+                scrollregion=canvas.bbox("all")
+            )
+        )
+
+        canvas.create_window(
+            (0, 0),
+            window=cadre_lignes,
+            anchor="nw"
+        )
+
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        # En-têtes
+        tk.Label(
+            cadre_lignes,
+            text="Connexion",
+            font=("Arial", 10, "bold"),
+            width=18
+        ).grid(row=0, column=0, padx=5, pady=8)
+
+        tk.Label(
+            cadre_lignes,
+            text="R (p.u.)",
+            font=("Arial", 10, "bold"),
+            width=12
+        ).grid(row=0, column=1, padx=5, pady=8)
+
+        tk.Label(
+            cadre_lignes,
+            text="X (p.u.)",
+            font=("Arial", 10, "bold"),
+            width=12
+        ).grid(row=0, column=2, padx=5, pady=8)
+
+        self.champs_impedances = {}
+
+        ligne = 1
+
+        for i, paire in enumerate(Paires):
+
+            if self.resultat_topologie[i] != 1:
+                continue
+
+            a, b = paire
+
+            tk.Label(
+                cadre_lignes,
+                text=f"Bus {a} - Bus {b}",
+                font=("Arial", 10)
+            ).grid(row=ligne, column=0, padx=5, pady=8)
+
+            champ_R = tk.Entry(
+                cadre_lignes,
+                width=14,
+                justify="center"
+            )
+
+            champ_R.grid(
+                row=ligne, column=1, padx=5, pady=8
+            )
+
+            champ_X = tk.Entry(
+                cadre_lignes,
+                width=14,
+                justify="center"
+            )
+
+            champ_X.grid(
+                row=ligne, column=2, padx=5, pady=8
+            )
+
+            self.champs_impedances[paire] = (
+                champ_R,
+                champ_X
+            )
+
+            ligne += 1
+
+        if ligne == 1:
+
+            tk.Label(
+                cadre_lignes,
+                text="Aucune connexion détectée.",
+                font=("Arial", 11),
+                fg="red"
+            ).grid(
+                row=1, column=0,
+                columnspan=3, pady=20
+            )
+
+        tk.Button(
+            fenetre,
+            text="Valider les impédances",
+            command=lambda: self.valider_impedances(fenetre),
+            font=("Arial", 11, "bold"),
+            padx=15,
+            pady=8
+        ).pack(pady=15)
+
+    # ========================================================
+    # VALIDATION DES IMPEDANCES
+    # ========================================================
+
+    def valider_impedances(self, fenetre):
+
+        nouvelles_impedances = {}
+
+        for paire, champs in self.champs_impedances.items():
+
+            champ_R, champ_X = champs
+
+            texte_R = champ_R.get().strip().replace(",", ".")
+            texte_X = champ_X.get().strip().replace(",", ".")
+
+            if not texte_R or not texte_X:
+
+                messagebox.showerror(
+                    "Valeur manquante",
+                    f"Veuillez remplir R et X pour la connexion {paire[0]}-{paire[1]}.",
+                    parent=fenetre
+                )
+
+                return
+
+            try:
+
+                R = float(texte_R)
+                X = float(texte_X)
+
+            except ValueError:
+
+                messagebox.showerror(
+                    "Valeur incorrecte",
+                    f"R et X doivent être des nombres pour la connexion {paire[0]}-{paire[1]}.",
+                    parent=fenetre
+                )
+
+                return
+
+            if not np.isfinite(R) or not np.isfinite(X):
+
+                messagebox.showerror(
+                    "Valeur incorrecte",
+                    "Les valeurs doivent être des nombres finis.",
+                    parent=fenetre
+                )
+
+                return
+
+            if R < 0:
+
+                messagebox.showerror(
+                    "Valeur incorrecte",
+                    f"La résistance R ne peut pas être négative pour la connexion {paire[0]}-{paire[1]}.",
+                    parent=fenetre
+                )
+
+                return
+
+            if R == 0 and X == 0:
+
+                messagebox.showerror(
+                    "Impédance nulle",
+                    f"R et X ne peuvent pas être tous les deux nuls pour la connexion {paire[0]}-{paire[1]}.",
+                    parent=fenetre
+                )
+
+                return
+
+            nouvelles_impedances[paire] = {
+                "R": R,
+                "X": X
+            }
+
+        self.impedances = nouvelles_impedances
+
         fenetre.destroy()
+
+        message = "Impédances enregistrées avec succès !\n\n"
+
+        for paire, valeurs in self.impedances.items():
+
+            message += (
+                f"Bus {paire[0]} - Bus {paire[1]} : "
+                f"R = {valeurs['R']} p.u. ; "
+                f"X = {valeurs['X']} p.u.\n"
+            )
+
+        messagebox.showinfo(
+            "Validation terminée",
+            message
+        )
 
 
 # ============================================================
