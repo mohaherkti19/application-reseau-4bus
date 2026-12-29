@@ -1,4 +1,3 @@
-
 import cv2
 import numpy as np
 import pytesseract
@@ -388,10 +387,15 @@ class ApplicationReconnaissance:
         self.types_bus = {}
         self.configuration_bus = {}
         self.resultat_topologie = None
+
         self.impedances = {}
         self.champs_impedances = {}
 
-        # Nouvelle variable : matrice Ybus
+        # Paramètres électriques des bus
+        self.parametres_bus = {}
+        self.champs_parametres_bus = {}
+
+        # Matrice Ybus
         self.Ybus = None
 
         titre = tk.Label(
@@ -738,6 +742,283 @@ class ApplicationReconnaissance:
 
         fenetre.destroy()
 
+        # Ouvrir la saisie des paramètres électriques
+        self.ouvrir_saisie_parametres_bus()
+
+    # ========================================================
+    # SAISIE DES PARAMETRES ELECTRIQUES DES BUS
+    # ========================================================
+
+    def ouvrir_saisie_parametres_bus(self):
+
+        fenetre = tk.Toplevel(self.root)
+
+        fenetre.title("Paramètres électriques des bus")
+        fenetre.geometry("700x530")
+        fenetre.minsize(650, 450)
+
+        fenetre.transient(self.root)
+        fenetre.grab_set()
+
+        tk.Label(
+            fenetre,
+            text="Paramètres électriques des 4 bus",
+            font=("Arial", 16, "bold")
+        ).pack(pady=15)
+
+        tk.Label(
+            fenetre,
+            text="P, Q et V en p.u. — Angle en degrés",
+            font=("Arial", 10)
+        ).pack(pady=5)
+
+        tk.Label(
+            fenetre,
+            text="Production : positive (+) | Consommation : négative (-)",
+            font=("Arial", 10, "bold"),
+            fg="blue"
+        ).pack(pady=5)
+
+        # Zone défilante
+        zone_exterieure = tk.Frame(fenetre)
+        zone_exterieure.pack(
+            fill=tk.BOTH,
+            expand=True,
+            padx=15,
+            pady=10
+        )
+
+        canvas = tk.Canvas(zone_exterieure)
+
+        scrollbar = ttk.Scrollbar(
+            zone_exterieure,
+            orient="vertical",
+            command=canvas.yview
+        )
+
+        cadre = tk.Frame(canvas)
+
+        cadre.bind(
+            "<Configure>",
+            lambda event: canvas.configure(
+                scrollregion=canvas.bbox("all")
+            )
+        )
+
+        canvas.create_window(
+            (0, 0),
+            window=cadre,
+            anchor="nw"
+        )
+
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        self.champs_parametres_bus = {}
+
+        for numero in range(1, 5):
+
+            type_bus = self.configuration_bus[numero]
+
+            cadre_bus = tk.LabelFrame(
+                cadre,
+                text=f"Bus {numero} - {type_bus}",
+                font=("Arial", 11, "bold"),
+                padx=10,
+                pady=10
+            )
+
+            cadre_bus.pack(fill=tk.X, pady=7, padx=5)
+
+            champs = {}
+
+            if type_bus == "Slack":
+
+                tk.Label(
+                    cadre_bus,
+                    text="Tension V (p.u.) :"
+                ).grid(row=0, column=0, padx=10, pady=5)
+
+                champ_V = tk.Entry(
+                    cadre_bus,
+                    width=15,
+                    justify="center"
+                )
+
+                champ_V.grid(row=0, column=1, padx=10)
+
+                tk.Label(
+                    cadre_bus,
+                    text="Angle δ (degrés) :"
+                ).grid(row=0, column=2, padx=10, pady=5)
+
+                champ_angle = tk.Entry(
+                    cadre_bus,
+                    width=15,
+                    justify="center"
+                )
+
+                champ_angle.grid(row=0, column=3, padx=10)
+
+                # Valeurs initiales usuelles du bus Slack
+                champ_V.insert(0, "1.0")
+                champ_angle.insert(0, "0")
+
+                champs["V"] = champ_V
+                champs["angle"] = champ_angle
+
+            elif type_bus == "PQ":
+
+                tk.Label(
+                    cadre_bus,
+                    text="Puissance active P (p.u.) :"
+                ).grid(row=0, column=0, padx=10, pady=5)
+
+                champ_P = tk.Entry(
+                    cadre_bus,
+                    width=15,
+                    justify="center"
+                )
+
+                champ_P.grid(row=0, column=1, padx=10)
+
+                tk.Label(
+                    cadre_bus,
+                    text="Puissance réactive Q (p.u.) :"
+                ).grid(row=0, column=2, padx=10, pady=5)
+
+                champ_Q = tk.Entry(
+                    cadre_bus,
+                    width=15,
+                    justify="center"
+                )
+
+                champ_Q.grid(row=0, column=3, padx=10)
+
+                champs["P"] = champ_P
+                champs["Q"] = champ_Q
+
+            elif type_bus == "PV":
+
+                tk.Label(
+                    cadre_bus,
+                    text="Puissance active P (p.u.) :"
+                ).grid(row=0, column=0, padx=10, pady=5)
+
+                champ_P = tk.Entry(
+                    cadre_bus,
+                    width=15,
+                    justify="center"
+                )
+
+                champ_P.grid(row=0, column=1, padx=10)
+
+                tk.Label(
+                    cadre_bus,
+                    text="Tension V (p.u.) :"
+                ).grid(row=0, column=2, padx=10, pady=5)
+
+                champ_V = tk.Entry(
+                    cadre_bus,
+                    width=15,
+                    justify="center"
+                )
+
+                champ_V.grid(row=0, column=3, padx=10)
+
+                champs["P"] = champ_P
+                champs["V"] = champ_V
+
+            self.champs_parametres_bus[numero] = champs
+
+        tk.Button(
+            fenetre,
+            text="Valider les paramètres",
+            command=lambda: self.valider_parametres_bus(fenetre),
+            font=("Arial", 11, "bold"),
+            padx=20,
+            pady=8
+        ).pack(pady=15)
+
+    # ========================================================
+    # VALIDATION DES PARAMETRES ELECTRIQUES
+    # ========================================================
+
+    def valider_parametres_bus(self, fenetre):
+
+        nouveaux_parametres = {}
+
+        for numero in range(1, 5):
+
+            type_bus = self.configuration_bus[numero]
+
+            champs = self.champs_parametres_bus[numero]
+
+            parametres = {
+                "type": type_bus
+            }
+
+            for nom, champ in champs.items():
+
+                texte = champ.get().strip().replace(",", ".")
+
+                if not texte:
+
+                    messagebox.showerror(
+                        "Valeur manquante",
+                        f"Veuillez saisir {nom} pour le bus {numero}.",
+                        parent=fenetre
+                    )
+
+                    return
+
+                try:
+
+                    valeur = float(texte)
+
+                except ValueError:
+
+                    messagebox.showerror(
+                        "Valeur incorrecte",
+                        f"La valeur {nom} du bus {numero} doit être numérique.",
+                        parent=fenetre
+                    )
+
+                    return
+
+                if not np.isfinite(valeur):
+
+                    messagebox.showerror(
+                        "Valeur incorrecte",
+                        f"La valeur {nom} du bus {numero} doit être finie.",
+                        parent=fenetre
+                    )
+
+                    return
+
+                parametres[nom] = valeur
+
+            # Vérification de la tension
+            if "V" in parametres and parametres["V"] <= 0:
+
+                messagebox.showerror(
+                    "Tension incorrecte",
+                    f"La tension du bus {numero} doit être supérieure à zéro.",
+                    parent=fenetre
+                )
+
+                return
+
+            nouveaux_parametres[numero] = parametres
+
+        # Enregistrer tous les paramètres
+        self.parametres_bus = nouveaux_parametres
+
+        fenetre.destroy()
+
+        # Passer à la saisie des impédances
         self.ouvrir_saisie_impedances()
 
     # ========================================================
@@ -771,6 +1052,7 @@ class ApplicationReconnaissance:
         zone_exterieure.pack(fill=tk.BOTH, expand=True, padx=15, pady=10)
 
         canvas = tk.Canvas(zone_exterieure)
+
         scrollbar = ttk.Scrollbar(
             zone_exterieure,
             orient="vertical",
@@ -889,16 +1171,13 @@ class ApplicationReconnaissance:
 
     def calculer_Ybus(self):
 
-        # Initialisation d'une matrice complexe 4 x 4
         Y = np.zeros((4, 4), dtype=complex)
 
-        # Parcourir toutes les impédances saisies
         for (a, b), valeurs in self.impedances.items():
 
             R = valeurs["R"]
             X = valeurs["X"]
 
-            # Impédance complexe de la ligne
             Z = complex(R, X)
 
             if Z == 0:
@@ -906,18 +1185,14 @@ class ApplicationReconnaissance:
                     f"Impédance nulle pour la liaison {a}-{b}."
                 )
 
-            # Admittance de la ligne
             y = 1 / Z
 
-            # Indices Python : bus 1 -> indice 0
             i = a - 1
             j = b - 1
 
-            # Éléments diagonaux
             Y[i, i] += y
             Y[j, j] += y
 
-            # Éléments hors diagonale
             Y[i, j] -= y
             Y[j, i] -= y
 
@@ -934,7 +1209,6 @@ class ApplicationReconnaissance:
         partie_reelle = nombre.real
         partie_imaginaire = nombre.imag
 
-        # Éviter l'affichage de -0.0000
         if abs(partie_reelle) < 0.00005:
             partie_reelle = 0.0
 
@@ -976,11 +1250,9 @@ class ApplicationReconnaissance:
             font=("Arial", 10)
         ).pack(pady=5)
 
-        # Tableau de la matrice
         cadre_tableau = tk.Frame(fenetre)
         cadre_tableau.pack(padx=15, pady=15, expand=True)
 
-        # Coin supérieur gauche
         tk.Label(
             cadre_tableau,
             text="Ybus",
@@ -990,7 +1262,6 @@ class ApplicationReconnaissance:
             bg="#d9eaf7"
         ).grid(row=0, column=0, sticky="nsew")
 
-        # En-têtes des colonnes
         for j in range(4):
 
             tk.Label(
@@ -1006,7 +1277,6 @@ class ApplicationReconnaissance:
                 sticky="nsew"
             )
 
-        # Valeurs de la matrice
         for i in range(4):
 
             tk.Label(
@@ -1041,7 +1311,6 @@ class ApplicationReconnaissance:
                     sticky="nsew"
                 )
 
-        # Informations complémentaires
         nombre_lignes = len(self.impedances)
 
         tk.Label(
@@ -1155,10 +1424,8 @@ class ApplicationReconnaissance:
 
             return
 
-        # Fermer la fenêtre de saisie
         fenetre.destroy()
 
-        # Afficher automatiquement la matrice
         self.ouvrir_fenetre_Ybus()
 
 
