@@ -1,0 +1,17 @@
+# Application de reconnaissance de reseaux electriques (4 bus)
+
+## Construction automatique de la version Windows
+
+1. Cree un depot GitHub public ou prive avec le nom `application-reseau-4bus`.
+2. Envoie dans le depot :
+   - `application_reconnaissance_reseau.py`
+   - le dossier `.github/workflows/` et son fichier `build.yml`
+3. Ouvre l'onglet **Actions** du depot.
+4. Selectionne **Construire application Windows** puis **Run workflow** si le workflow ne s'est pas lance automatiquement.
+5. Quand le travail est termine (coche verte), ouvre l'execution et telecharge l'artefact **ApplicationReseau4Bus-Windows**.
+6. Decompresse le ZIP et lance `ApplicationReseau4Bus.exe`.
+
+La compilation installe Python, les bibliotheques et Tesseract OCR sur le runner Windows de GitHub.
+Python n'a pas besoin d'etre installe sur le PC qui utilise l'application.
+
+Note : l'archive contient le dossier complet de l'application. Ne deplace pas le fichier EXE seul hors de ce dossier.
