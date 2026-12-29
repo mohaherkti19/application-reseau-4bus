@@ -1,0 +1,56 @@
+
+name: Construire application Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Recuperer le projet
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installer Tesseract OCR
+        shell: powershell
+        run: |
+          choco install tesseract --yes --no-progress
+          if (!(Test-Path "C:\Program Files\Tesseract-OCR\tesseract.exe")) {
+            throw "Tesseract introuvable"
+          }
+
+      - name: Installer les dependances
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install opencv-python numpy pytesseract pillow pyinstaller
+
+      - name: Compiler
+        shell: powershell
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir `
+            --name ApplicationReseau4Bus `
+            --collect-all cv2 `
+            --collect-all numpy `
+            --collect-all pytesseract `
+            --collect-all PIL `
+            --add-data "C:\Program Files\Tesseract-OCR;tesseract" `
+            application_reconnaissance_reseau.py
+
+      - name: Creer ZIP
+        shell: powershell
+        run: |
+          Compress-Archive -Path "dist\ApplicationReseau4Bus\*" `
+            -DestinationPath "ApplicationReseau4Bus-Windows.zip" -Force
+
+      - name: Publier application
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApplicationReseau4Bus-Windows
+          path: ApplicationReseau4Bus-Windows.zip
