@@ -391,6 +391,9 @@ class ApplicationReconnaissance:
         self.impedances = {}
         self.champs_impedances = {}
 
+        # Nouvelle variable : matrice Ybus
+        self.Ybus = None
+
         titre = tk.Label(
             root,
             text="Reconnaissance d'un réseau électrique à 4 sommets",
@@ -625,7 +628,6 @@ class ApplicationReconnaissance:
 
             self.resultat_topologie = list(map(int, resultat))
 
-            # Ouvrir la configuration des bus
             self.ouvrir_configuration_bus()
 
         except pytesseract.TesseractNotFoundError:
@@ -736,7 +738,6 @@ class ApplicationReconnaissance:
 
         fenetre.destroy()
 
-        # Ouvrir automatiquement la saisie des impédances
         self.ouvrir_saisie_impedances()
 
     # ========================================================
@@ -766,7 +767,6 @@ class ApplicationReconnaissance:
             font=("Arial", 10)
         ).pack(pady=5)
 
-        # Zone permettant de faire défiler les lignes
         zone_exterieure = tk.Frame(fenetre)
         zone_exterieure.pack(fill=tk.BOTH, expand=True, padx=15, pady=10)
 
@@ -797,7 +797,6 @@ class ApplicationReconnaissance:
         canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
-        # En-têtes
         tk.Label(
             cadre_lignes,
             text="Connexion",
@@ -885,6 +884,186 @@ class ApplicationReconnaissance:
         ).pack(pady=15)
 
     # ========================================================
+    # CALCUL DE LA MATRICE YBUS
+    # ========================================================
+
+    def calculer_Ybus(self):
+
+        # Initialisation d'une matrice complexe 4 x 4
+        Y = np.zeros((4, 4), dtype=complex)
+
+        # Parcourir toutes les impédances saisies
+        for (a, b), valeurs in self.impedances.items():
+
+            R = valeurs["R"]
+            X = valeurs["X"]
+
+            # Impédance complexe de la ligne
+            Z = complex(R, X)
+
+            if Z == 0:
+                raise ValueError(
+                    f"Impédance nulle pour la liaison {a}-{b}."
+                )
+
+            # Admittance de la ligne
+            y = 1 / Z
+
+            # Indices Python : bus 1 -> indice 0
+            i = a - 1
+            j = b - 1
+
+            # Éléments diagonaux
+            Y[i, i] += y
+            Y[j, j] += y
+
+            # Éléments hors diagonale
+            Y[i, j] -= y
+            Y[j, i] -= y
+
+        self.Ybus = Y
+
+        return Y
+
+    # ========================================================
+    # FORMATAGE DES NOMBRES COMPLEXES
+    # ========================================================
+
+    def formater_complexe(self, nombre):
+
+        partie_reelle = nombre.real
+        partie_imaginaire = nombre.imag
+
+        # Éviter l'affichage de -0.0000
+        if abs(partie_reelle) < 0.00005:
+            partie_reelle = 0.0
+
+        if abs(partie_imaginaire) < 0.00005:
+            partie_imaginaire = 0.0
+
+        signe = "+" if partie_imaginaire >= 0 else "-"
+
+        return (
+            f"{partie_reelle:.4f} "
+            f"{signe} j{abs(partie_imaginaire):.4f}"
+        )
+
+    # ========================================================
+    # AFFICHAGE DE LA MATRICE YBUS
+    # ========================================================
+
+    def ouvrir_fenetre_Ybus(self):
+
+        Y = self.Ybus
+
+        fenetre = tk.Toplevel(self.root)
+
+        fenetre.title("Matrice Ybus")
+        fenetre.geometry("850x440")
+        fenetre.minsize(750, 380)
+
+        fenetre.transient(self.root)
+
+        tk.Label(
+            fenetre,
+            text="Matrice des admittances nodales Ybus",
+            font=("Arial", 16, "bold")
+        ).pack(pady=15)
+
+        tk.Label(
+            fenetre,
+            text="Valeurs complexes en p.u.",
+            font=("Arial", 10)
+        ).pack(pady=5)
+
+        # Tableau de la matrice
+        cadre_tableau = tk.Frame(fenetre)
+        cadre_tableau.pack(padx=15, pady=15, expand=True)
+
+        # Coin supérieur gauche
+        tk.Label(
+            cadre_tableau,
+            text="Ybus",
+            font=("Arial", 10, "bold"),
+            width=12,
+            relief="ridge",
+            bg="#d9eaf7"
+        ).grid(row=0, column=0, sticky="nsew")
+
+        # En-têtes des colonnes
+        for j in range(4):
+
+            tk.Label(
+                cadre_tableau,
+                text=f"Bus {j+1}",
+                font=("Arial", 10, "bold"),
+                width=23,
+                relief="ridge",
+                bg="#d9eaf7"
+            ).grid(
+                row=0,
+                column=j+1,
+                sticky="nsew"
+            )
+
+        # Valeurs de la matrice
+        for i in range(4):
+
+            tk.Label(
+                cadre_tableau,
+                text=f"Bus {i+1}",
+                font=("Arial", 10, "bold"),
+                width=12,
+                relief="ridge",
+                bg="#d9eaf7"
+            ).grid(
+                row=i+1,
+                column=0,
+                sticky="nsew"
+            )
+
+            for j in range(4):
+
+                valeur = self.formater_complexe(Y[i, j])
+
+                tk.Label(
+                    cadre_tableau,
+                    text=valeur,
+                    font=("Consolas", 10),
+                    width=23,
+                    relief="ridge",
+                    padx=4,
+                    pady=10,
+                    bg="#f5f5f5"
+                ).grid(
+                    row=i+1,
+                    column=j+1,
+                    sticky="nsew"
+                )
+
+        # Informations complémentaires
+        nombre_lignes = len(self.impedances)
+
+        tk.Label(
+            fenetre,
+            text=(
+                f"Nombre de connexions utilisées : {nombre_lignes}\n"
+                "Matrice calculée à partir des impédances saisies."
+            ),
+            font=("Arial", 10),
+            justify=tk.CENTER
+        ).pack(pady=5)
+
+        tk.Button(
+            fenetre,
+            text="Fermer",
+            command=fenetre.destroy,
+            font=("Arial", 10, "bold"),
+            padx=25,
+            pady=6
+        ).pack(pady=12)
+
+    # ========================================================
     # VALIDATION DES IMPEDANCES
     # ========================================================
 
@@ -961,22 +1140,26 @@ class ApplicationReconnaissance:
 
         self.impedances = nouvelles_impedances
 
-        fenetre.destroy()
+        # Calculer Ybus
+        try:
 
-        message = "Impédances enregistrées avec succès !\n\n"
+            self.calculer_Ybus()
 
-        for paire, valeurs in self.impedances.items():
+        except Exception as erreur:
 
-            message += (
-                f"Bus {paire[0]} - Bus {paire[1]} : "
-                f"R = {valeurs['R']} p.u. ; "
-                f"X = {valeurs['X']} p.u.\n"
+            messagebox.showerror(
+                "Erreur de calcul Ybus",
+                str(erreur),
+                parent=fenetre
             )
 
-        messagebox.showinfo(
-            "Validation terminée",
-            message
-        )
+            return
+
+        # Fermer la fenêtre de saisie
+        fenetre.destroy()
+
+        # Afficher automatiquement la matrice
+        self.ouvrir_fenetre_Ybus()
 
 
 # ============================================================
