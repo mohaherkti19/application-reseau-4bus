@@ -1,3 +1,4 @@
+
 import cv2
 import numpy as np
 import pytesseract
@@ -10,6 +11,7 @@ TESSERACT_INCLUS = DOSSIER_APPLICATION / "tesseract" / "tesseract.exe"
 
 if TESSERACT_INCLUS.exists():
     pytesseract.pytesseract.tesseract_cmd = str(TESSERACT_INCLUS)
+
 
 def reconnaitre_chiffre_auto(zone):
 
@@ -348,7 +350,7 @@ def reconnaitre_topologie(chemin):
 # ============================================================
 
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 
 Paires = [
@@ -356,8 +358,11 @@ Paires = [
     (2, 3), (2, 4), (3, 4)
 ]
 
+
 class ApplicationReconnaissance:
+
     def __init__(self, root):
+
         self.root = root
         self.root.title("Reconnaissance de réseaux électriques - 4 bus")
         self.root.geometry("950x680")
@@ -365,6 +370,9 @@ class ApplicationReconnaissance:
 
         self.chemin_image = None
         self.photo = None
+
+        self.types_bus = {}
+        self.resultat_topologie = None
 
         titre = tk.Label(
             root,
@@ -443,7 +451,9 @@ class ApplicationReconnaissance:
         ).pack(anchor="w", pady=(5, 8))
 
         self.lignes_resultat = []
+
         for a, b in Paires:
+
             ligne = tk.Frame(cadre_resultat)
             ligne.pack(fill=tk.X, pady=5)
 
@@ -457,6 +467,7 @@ class ApplicationReconnaissance:
                 font=("Arial", 11, "bold"), width=12
             )
             valeur.pack(side=tk.RIGHT)
+
             self.lignes_resultat.append(valeur)
 
         self.resume = tk.Label(
@@ -476,7 +487,12 @@ class ApplicationReconnaissance:
         )
         pied.pack(pady=8)
 
+    # ========================================================
+    # CHOISIR UNE IMAGE
+    # ========================================================
+
     def choisir_image(self):
+
         chemin = filedialog.askopenfilename(
             title="Choisir une image du réseau électrique",
             filetypes=[
@@ -491,32 +507,58 @@ class ApplicationReconnaissance:
         self.chemin_image = chemin
 
         try:
+
             image = Image.open(chemin).convert("RGB")
             image.thumbnail((520, 480))
+
             self.photo = ImageTk.PhotoImage(image)
-            self.zone_image.configure(image=self.photo, text="")
+
+            self.zone_image.configure(
+                image=self.photo,
+                text=""
+            )
+
             self.etat.configure(
                 text=f"Image chargée :\n{Path(chemin).name}"
             )
+
             self.bouton_analyser.configure(state=tk.NORMAL)
+
             self.resume.configure(text="")
+
             for valeur in self.lignes_resultat:
                 valeur.configure(text="—", fg="black")
+
         except Exception as erreur:
+
             messagebox.showerror(
-                "Erreur", f"Impossible d'ouvrir cette image.\n{erreur}"
+                "Erreur",
+                f"Impossible d'ouvrir cette image.\n{erreur}"
             )
 
+    # ========================================================
+    # ANALYSER L'IMAGE
+    # ========================================================
+
     def analyser_image(self):
+
         if not self.chemin_image:
-            messagebox.showwarning("Attention", "Choisissez d'abord une image.")
+
+            messagebox.showwarning(
+                "Attention",
+                "Choisissez d'abord une image."
+            )
+
             return
 
         try:
+
             resultat = reconnaitre_topologie(self.chemin_image)
 
             if resultat is None:
+
                 self.etat.configure(text="Détection impossible")
+
                 self.resume.configure(
                     text=(
                         "Le programme n'a pas pu reconnaître correctement "
@@ -524,24 +566,36 @@ class ApplicationReconnaissance:
                         "et la disposition de l'image."
                     )
                 )
+
                 for valeur in self.lignes_resultat:
                     valeur.configure(text="Non détectée", fg="red")
+
                 return
 
             if len(resultat) != 6:
-                raise ValueError("Le résultat de détection ne contient pas 6 connexions.")
+
+                raise ValueError(
+                    "Le résultat de détection ne contient pas 6 connexions."
+                )
 
             nombre = sum(int(x) for x in resultat)
 
             self.etat.configure(text="Analyse terminée")
+
             for i, present in enumerate(resultat):
+
                 if int(present) == 1:
+
                     self.lignes_resultat[i].configure(
-                        text="Présente", fg="green"
+                        text="Présente",
+                        fg="green"
                     )
+
                 else:
+
                     self.lignes_resultat[i].configure(
-                        text="Absente", fg="red"
+                        text="Absente",
+                        fg="red"
                     )
 
             self.resume.configure(
@@ -552,20 +606,150 @@ class ApplicationReconnaissance:
                 )
             )
 
+            # Mémoriser la topologie détectée
+            self.resultat_topologie = list(map(int, resultat))
+
+            # Ouvrir automatiquement la configuration des bus
+            self.ouvrir_configuration_bus()
+
         except pytesseract.TesseractNotFoundError:
+
             messagebox.showerror(
                 "Tesseract introuvable",
                 "Tesseract OCR n'est pas installé ou son chemin n'est pas "
                 "configuré. Installez Tesseract OCR puis relancez l'application."
             )
+
         except Exception as erreur:
+
             messagebox.showerror(
                 "Erreur pendant l'analyse",
                 str(erreur)
             )
 
+    # ========================================================
+    # CONFIGURATION DES TYPES DE BUS
+    # ========================================================
+
+    def ouvrir_configuration_bus(self):
+
+        fenetre = tk.Toplevel(self.root)
+
+        fenetre.title("Configuration des bus")
+        fenetre.geometry("420x350")
+        fenetre.resizable(False, False)
+
+        fenetre.transient(self.root)
+        fenetre.grab_set()
+
+        titre = tk.Label(
+            fenetre,
+            text="Configuration des types de bus",
+            font=("Arial", 14, "bold")
+        )
+
+        titre.pack(pady=15)
+
+        description = tk.Label(
+            fenetre,
+            text="Choisissez le type de chaque bus :",
+            font=("Arial", 10)
+        )
+
+        description.pack(pady=5)
+
+        self.types_bus = {}
+
+        types = ["Slack", "PQ", "PV"]
+
+        types_initiaux = ["Slack", "PQ", "PQ", "PV"]
+
+        for numero in range(1, 5):
+
+            cadre = tk.Frame(fenetre)
+            cadre.pack(pady=8)
+
+            tk.Label(
+                cadre,
+                text=f"Bus {numero} :",
+                width=12,
+                anchor="w",
+                font=("Arial", 11)
+            ).pack(side=tk.LEFT)
+
+            choix = ttk.Combobox(
+                cadre,
+                values=types,
+                state="readonly",
+                width=15
+            )
+
+            choix.pack(side=tk.LEFT)
+
+            choix.set(types_initiaux[numero - 1])
+
+            self.types_bus[numero] = choix
+
+        bouton = tk.Button(
+            fenetre,
+            text="Valider",
+            command=lambda: self.valider_configuration_bus(fenetre),
+            font=("Arial", 11, "bold"),
+            padx=20,
+            pady=7
+        )
+
+        bouton.pack(pady=20)
+
+    # ========================================================
+    # VALIDATION DE LA CONFIGURATION
+    # ========================================================
+
+    def valider_configuration_bus(self, fenetre):
+
+        configuration = {}
+
+        for numero in range(1, 5):
+
+            configuration[numero] = self.types_bus[numero].get()
+
+        nombre_slack = list(configuration.values()).count("Slack")
+
+        if nombre_slack != 1:
+
+            messagebox.showerror(
+                "Configuration incorrecte",
+                "Le réseau doit avoir exactement un seul bus Slack.",
+                parent=fenetre
+            )
+
+            return
+
+        self.configuration_bus = configuration
+
+        message = "Configuration des bus validée :\n\n"
+
+        for numero, type_bus in configuration.items():
+
+            message += f"Bus {numero} : {type_bus}\n"
+
+        messagebox.showinfo(
+            "Configuration validée",
+            message,
+            parent=fenetre
+        )
+
+        fenetre.destroy()
+
+
+# ============================================================
+# LANCEMENT DE L'APPLICATION
+# ============================================================
 
 if __name__ == "__main__":
+
     fenetre = tk.Tk()
+
     application = ApplicationReconnaissance(fenetre)
+
     fenetre.mainloop()
